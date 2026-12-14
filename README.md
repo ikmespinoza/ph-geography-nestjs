@@ -5,15 +5,15 @@
 [![Data](https://img.shields.io/badge/data-CC_BY--SA_4.0-EF9421.svg?logo=creativecommons&logoColor=white)](#license)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
-[![NestJS](https://img.shields.io/badge/NestJS-11-E0234E.svg?logo=nestjs&logoColor=white)](https://nestjs.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9_strict-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Node.js](https://img.shields.io/badge/Node.js-20_LTS-5FA04E.svg?logo=nodedotjs&logoColor=white)](.nvmrc)
+[![NestJS](https://img.shields.io/badge/NestJS-12-E0234E.svg?logo=nestjs&logoColor=white)](https://nestjs.com)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0_strict-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E.svg?logo=nodedotjs&logoColor=white)](.nvmrc)
 [![pnpm](https://img.shields.io/badge/pnpm-10-F69220.svg?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Prisma](https://img.shields.io/badge/Prisma-7-2D3748.svg?logo=prisma&logoColor=white)](https://www.prisma.io)
 
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539.svg?logo=openapiinitiative&logoColor=white)](#-api)
-[![Jest](https://img.shields.io/badge/Jest-29-C21325.svg?logo=jest&logoColor=white)](#-automated-tests)
+[![Jest](https://img.shields.io/badge/Jest-30-C21325.svg?logo=jest&logoColor=white)](#-automated-tests)
 [![Docker](https://img.shields.io/badge/Docker-compose_ready-2496ED.svg?logo=docker&logoColor=white)](#option-a--docker-everything-in-one-command)
 [![Zod](https://img.shields.io/badge/Zod-4-3E67B1.svg?logo=zod&logoColor=white)](https://zod.dev)
 [![Pino](https://img.shields.io/badge/logs-pino-687634.svg)](https://getpino.io)
@@ -23,7 +23,7 @@
 > cities/municipalities — with a self-updating scraper that keeps itself current.
 
 Read-only, unauthenticated, and small enough to run anywhere: **one container plus a Postgres**.
-Built with **NestJS 11 + TypeScript (strict)** on **PostgreSQL 16 via Prisma**.
+Built with **NestJS 12 + TypeScript (strict)** on **PostgreSQL 16 via Prisma**.
 
 ```bash
 curl http://localhost:3000/api/v1/regions/PH-07/provinces/PH-CEB/cities/cebu-city
@@ -72,7 +72,7 @@ curl http://localhost:3000/api/v1/regions/PH-07/provinces/PH-CEB/cities/cebu-cit
 
 | | Version | Notes |
 |---|---|---|
-| **Node.js** | 20 LTS | [`.nvmrc`](.nvmrc). Newer majors work; 20 is the declared baseline in `engines`. |
+| **Node.js** | 24 LTS | [`.nvmrc`](.nvmrc). The tests need ≥ 24.9: NestJS 12 is ESM-only, and Jest can't load it on older versions. |
 | **pnpm** | 10 | Pinned via `packageManager`. |
 | **PostgreSQL** | 16 | Easiest via the bundled `docker compose`. |
 | **Docker** | any recent | Optional for local dev, required for the one-command path. |

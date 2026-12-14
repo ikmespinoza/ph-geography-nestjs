@@ -43,13 +43,13 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
 
-      # Jest directly, not through the script, so the CI-only flag is visible here.
-      # --ci is what stops a NEW snapshot from writing itself on first run and
-      # passing silently; GitHub Actions is auto-detected by jest's `ci-info`
-      # dependency, but the contract should not rest on a transitive package's
-      # detection table. Coverage floors live in jest.config.ts and fail the process
-      # themselves — CI does not restate them.
-      - run: pnpm exec jest --ci --coverage
+      # Through the script, not `pnpm exec jest`: it carries the Node flag Jest needs to
+      # load NestJS 12, which is ESM-only. --ci is what stops a NEW snapshot from
+      # writing itself on first run and passing silently; GitHub Actions is
+      # auto-detected by jest's `ci-info` dependency, but the contract should not rest
+      # on a transitive package's detection table. Coverage floors live in
+      # jest.config.ts and fail the process themselves — CI does not restate them.
+      - run: pnpm test:cov --ci
 
   e2e:
     name: E2E against Postgres
@@ -91,10 +91,10 @@ jobs:
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
 
-      # --runInBand because three specs share that one database and truncation is not
-      # parallel-safe; the geography-db spec replays the committed HTML fixtures
-      # through the real ingestion pipeline, so the run stays offline.
-      - run: pnpm exec jest --config ./test/jest-e2e.json --runInBand --ci
+      # The script passes --runInBand because three specs share that one database and
+      # truncation is not parallel-safe; the geography-db spec replays the committed
+      # HTML fixtures through the real ingestion pipeline, so the run stays offline.
+      - run: pnpm test:e2e --ci
 
   image:
     name: Docker image

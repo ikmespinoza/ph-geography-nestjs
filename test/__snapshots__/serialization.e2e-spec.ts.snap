@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
 exports[`Serialization contract (e2e) frozen payloads cityDetail matches its frozen shape 1`] = `
 {
