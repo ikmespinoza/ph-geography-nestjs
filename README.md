@@ -163,7 +163,7 @@ non-zero with a readable message rather than failing later. `.env` is gitignored
 | Variable | Default | What it does |
 |----------|---------|--------------|
 | `DATABASE_URL` | — | **Required.** PostgreSQL connection string. |
-| `NODE_ENV` | `development` | `development` · `test` · `production` |
+| `NODE_ENV` | `development` | `development` · `test` · `production`. The Docker image sets `production`; don't override it when deploying. |
 | `PORT` | `3000` | HTTP listen port. |
 | `DB_PORT` | `5432` | Host port compose publishes for Postgres. **Compose only.** |
 | `APP_PORT` | `3000` | Host port compose publishes for the API. **Compose only.** |
