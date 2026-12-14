@@ -12,7 +12,7 @@ import { PrismaService } from '@/persistence/prisma.service';
  * PHG-010 acceptance — the frozen wire contract.
  *
  * The per-module suites (regions/provinces/cities) prove their own endpoint behaves;
- * this one exists to pin the *shape* of all six payloads in a single place, so
+ * this one exists to pin the *shape* of all seven payloads in a single place, so
  * `__snapshots__/serialization.e2e-spec.ts.snap` reads as the API's response format
  * and any unintended change to it shows up as a diff rather than as a surprise for a
  * consumer. PHG-016 generates its OpenAPI schemas from the same DTOs.
@@ -203,6 +203,7 @@ function collectKeys(value: unknown, found: Set<string> = new Set()): Set<string
 }
 
 const ROUTES = {
+  allCities: '/api/v1/cities',
   regionList: '/api/v1/regions',
   regionDetail: '/api/v1/regions/PH-13',
   provinceList: '/api/v1/regions/PH-13/provinces',
@@ -225,6 +226,13 @@ describe('Serialization contract (e2e)', () => {
         region: {
           findMany: jest.fn().mockResolvedValue(REGIONS),
           findUnique: jest.fn(findUniqueRegion),
+        },
+        city: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue(
+              AGUSAN_DEL_NORTE_CITIES.map((city) => ({ ...city, province: AGUSAN_DEL_NORTE })),
+            ),
         },
       })
       .compile();
@@ -344,6 +352,16 @@ describe('Serialization contract (e2e)', () => {
       const nested = (city.body as { province: Record<string, unknown> }).province;
 
       expect(nested).toEqual(provinces.find((province) => province.code === 'PH-AGN'));
+    });
+
+    it('serves the same city object in the full list and in its province list', async () => {
+      const [all, scoped] = await Promise.all([
+        request(app.getHttpServer()).get(ROUTES.allCities).expect(200),
+        request(app.getHttpServer()).get(ROUTES.cityList).expect(200),
+      ]);
+
+      expect(all.body).toHaveLength(AGUSAN_DEL_NORTE_CITIES.length);
+      expect(all.body).toEqual(scoped.body);
     });
 
     it('serves a city under a province as the city payload minus its province', async () => {

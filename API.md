@@ -22,7 +22,8 @@ responses captured from a running instance.
   - [4 · Get a province](#4--get-a-province)
   - [5 · List cities in a province](#5--list-cities-in-a-province)
   - [6 · Get a city](#6--get-a-city)
-  - [7 · Health](#7--health)
+  - [7 · List every city](#7--list-every-city)
+  - [8 · Health](#8--health)
 - [Field reference](#field-reference)
 - [The dataset](#the-dataset)
 - [Errors](#errors)
@@ -45,14 +46,15 @@ Everything is a read-only `GET`. There is **no authentication**, **no request bo
 | 4 | `GET` | `/api/v1/regions/{region}/provinces/{province}` | `province` + `region` + `cities[]` |
 | 5 | `GET` | `/api/v1/regions/{region}/provinces/{province}/cities` | `[ city + province ]` |
 | 6 | `GET` | `/api/v1/regions/{region}/provinces/{province}/cities/{city}` | `city` + `province` |
-| 7 | `GET` | `/api/v1/health` · `/api/v1/health/ready` | liveness · readiness |
+| 7 | `GET` | `/api/v1/cities` | `[ city + province ]`, the whole country |
+| 8 | `GET` | `/api/v1/health` · `/api/v1/health/ready` | liveness · readiness |
 
-The hierarchy is strict — a city is always reached **through** its province, which is always
-reached **through** its region:
+A single resource is addressed through the hierarchy — a city **through** its province, a province
+**through** its region. `/cities` is the one flat list, for when you want every city at once:
 
 ```
-regions ──► provinces ──► cities
- PH-07       PH-CEB        cebu-city
+regions ──► provinces ──► cities          cities
+ PH-07       PH-CEB        cebu-city       all 1,642, one call
 ```
 
 ---
@@ -75,8 +77,9 @@ though the TypeScript models are camelCase.
 **Nothing internal leaks.** Response DTOs are opt-in (`@Exclude()` on the class, `@Expose()`
 per field), so database `id`s, foreign keys and `created_at` / `updated_at` never reach the wire.
 
-**Collections are always ordered by `name`**, ascending — including nested ones. The order is
-stable across calls, so you never need to sort client-side.
+**Collections are always ordered by `name`**, ascending — including nested ones. `/cities` breaks
+ties between cities that share a name by province name. The order is stable across calls, so you
+never need to sort client-side.
 
 **Nulls are explicit.** An optional field is present and `null` — never omitted, never `""`.
 
@@ -109,7 +112,9 @@ characters into a single `-`.
 | `Sto. Niño` | `sto-nino` |
 | `T'Boli` | `t-boli` |
 
-A slug is unique **within its province**, which is why the province is part of the path.
+A slug is unique **within its province**, which is why the province is part of the path. Across
+the whole country it is not: in [`/cities`](#7--list-every-city), identify a city by
+`province.code` + `slug`.
 
 ---
 
@@ -428,7 +433,56 @@ so this city is `butuan` — **not** `butuan-city`.
 
 ---
 
-### 7 · Health
+### 7 · List every city
+
+```http
+GET /api/v1/cities
+```
+
+Every city and municipality in the country in one response, ordered by `name` and then by
+province name. Each item is exactly what [List cities in a province](#5--list-cities-in-a-province)
+returns. Made for a client that fetches the list once and searches it locally.
+
+```bash
+curl http://localhost:3000/api/v1/cities
+```
+
+<details open>
+<summary><code>200 OK</code> — 1,642 items (first shown)</summary>
+
+```json
+[
+  {
+    "name": "Aborlan",
+    "slug": "aborlan",
+    "alt_name": null,
+    "full_name": "Aborlan",
+    "is_capital": false,
+    "classification": { "code": "Mun", "description": "Municipality" },
+    "province": {
+      "code": "PH-PLW",
+      "name": "Palawan",
+      "alt_name": null,
+      "name_tl": "Palawan"
+    }
+  }
+]
+```
+</details>
+
+> **Size.** About **400 KB** of JSON, against a few KB for most other responses, and roughly
+> **27 KB** compressed. The service does not compress responses itself, so the smaller figure
+> depends on the proxy or CDN in front of it.
+
+> **Slugs repeat here.** Nine cities share the slug `san-jose`, so key items on
+> `province.code` + `slug`. Items carry no region, which the [city detail](#6--get-a-city) path
+> also needs.
+
+**Errors** — no `404`. A database with no cities yet returns `[]`.
+
+---
+
+### 8 · Health
 
 ```http
 GET /api/v1/health          # liveness  — touches nothing
@@ -542,6 +596,7 @@ The four values are a fixed, seeded lookup:
 | `GET /regions/{r}/provinces/{p}` | ✅ | — | ✅ | *self* | ✅ (on each city) |
 | `GET …/cities` | — | — | — | ✅ | ✅ |
 | `GET …/cities/{c}` | — | — | — | ✅ | ✅ |
+| `GET /cities` | — | — | — | ✅ | ✅ |
 
 Relations go **one level deep** — a city nested in a province does not repeat the province, and a
 province nested in a region does not repeat the region. No cycles, no `?include=`.
@@ -695,6 +750,14 @@ curl -s $B/regions/PH-13/provinces/PH-AGN/cities \
 ```bash
 curl -s $B/regions | jq 'length'                          # → 17
 curl -s $B/regions/PH-07/provinces/PH-CEB/cities | jq 'length'   # → 53
+curl -s $B/cities | jq 'length'                           # → 1642
+```
+
+**Search every city by name**
+
+```bash
+curl -s $B/cities \
+  | jq -r '.[] | select(.name == "San Isidro") | "\(.full_name), \(.province.name)"'
 ```
 
 **Generate a typed client** from the committed OpenAPI spec:
@@ -739,5 +802,6 @@ npx openapi-typescript openapi.json -o src/api-types.ts
 
 > **7 · There are no query parameters.**
 > No pagination, no filtering, no sorting, no `?include=`. The dataset is small and fully
-> ordered by design — fetch the collection and filter client-side. An endpoint that declares a
+> ordered by design — fetch the collection and filter client-side; `/cities` returns every city in
+> one call for exactly this. An endpoint that declares a
 > query DTO rejects undeclared params with `400`; today none do.

@@ -199,6 +199,7 @@ parameters.**
 | `GET` | `/api/v1/regions/{region}/provinces/{province}` | A province with its region + cities |
 | `GET` | `/api/v1/regions/{region}/provinces/{province}/cities` | Cities/municipalities in the province |
 | `GET` | `/api/v1/regions/{region}/provinces/{province}/cities/{city}` | A city, with classification + province |
+| `GET` | `/api/v1/cities` | Every city/municipality in one response (~400 KB), each with its province |
 | `GET` | `/api/v1/health` | Liveness — touches nothing |
 | `GET` | `/api/v1/health/ready` | Readiness — DB ping + ingestion has run |
 | `GET` | `/api/docs` | Swagger UI (raw spec at `/api/docs-json`) |
@@ -250,7 +251,7 @@ with the status code telling the truth:
 A list is shallow; a detail adds one level of children. A nested region is identical to a
 top-level one — there is no "the nested copy is missing a field" case.
 
-The exact payload of all six endpoints is pinned in
+The exact payload of all seven data endpoints is pinned in
 [`test/__snapshots__/serialization.e2e-spec.ts.snap`](test/__snapshots__/serialization.e2e-spec.ts.snap) —
 that snapshot **is** the contract, and `pnpm test:e2e` fails if a response drifts from it.
 </details>
@@ -295,6 +296,7 @@ curl $B/regions/PH-07/provinces                          # 5 · provinces, each 
 curl $B/regions/PH-07/provinces/PH-SIG                   # 6 · + its 6 cities
 curl $B/regions/PH-07/provinces/PH-CEB/cities            # 7 · 53 cities in Cebu
 curl $B/regions/PH-07/provinces/PH-CEB/cities/cebu-city  # 8 · one city
+curl $B/cities                                           # 9 · all 1,642 cities at once
 ```
 
 Pipe through `jq` for readable output — `curl -s $B/regions | jq`.
@@ -386,7 +388,7 @@ parallel.
 Most specs boot the real `AppModule` over a stubbed `PrismaService` — fast, deterministic, and
 enough to pin the wire contract. [`geography-db.e2e-spec.ts`](test/geography-db.e2e-spec.ts) is
 the exception: it stubs only the HTTP fetcher, replays the committed fixtures through the **real
-ingestion pipeline** (17 regions, 86 provinces, 1,642 cities), then exercises all six endpoints
+ingestion pipeline** (17 regions, 86 provinces, 1,642 cities), then exercises all seven endpoints
 against **real Postgres** — so ordering, region-anchored scoping and nested `include`s are proven
 against SQL rather than against a mock's arguments.
 

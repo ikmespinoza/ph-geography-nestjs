@@ -46,6 +46,17 @@ interface NamedResource {
   readonly name: string;
 }
 
+interface ListedCity extends NamedResource {
+  readonly province: { readonly code: string; readonly name: string };
+  readonly classification: { readonly code: string; readonly description: string };
+}
+
+/** City name, then province name: the order `GET /cities` promises. */
+const byCityThenProvince = (a: ListedCity, b: ListedCity): number =>
+  compare(a.name, b.name) || compare(a.province.name, b.province.name);
+
+const compare = (a: string, b: string): number => Number(a > b) - Number(a < b);
+
 const names = (resources: NamedResource[]): string[] => resources.map((resource) => resource.name);
 
 describe('Geography read API against Postgres (e2e)', () => {
@@ -294,6 +305,57 @@ describe('Geography read API against Postgres (e2e)', () => {
     });
   });
 
+  describe('GET /api/v1/cities', () => {
+    let cities: ListedCity[];
+
+    beforeAll(async () => {
+      const response = await request(app.getHttpServer()).get('/api/v1/cities').expect(200);
+      cities = response.body as ListedCity[];
+    });
+
+    it('returns every city in the dataset, none dropped and none repeated', () => {
+      expect(cities).toHaveLength(DATASET.cities);
+      expect(new Set(cities.map((city) => `${city.province.code}/${city.name}`)).size).toBe(
+        DATASET.cities,
+      );
+    });
+
+    it('gives every city the documented shape, with a province and a classification', () => {
+      for (const city of cities) {
+        expect(Object.keys(city).sort()).toEqual([
+          'alt_name',
+          'classification',
+          'full_name',
+          'is_capital',
+          'name',
+          'province',
+          'slug',
+        ]);
+        expect(Object.keys(city.province).sort()).toEqual(['alt_name', 'code', 'name', 'name_tl']);
+        expect(city.province.code).toMatch(/^PH-/);
+        expect(Object.keys(city.classification).sort()).toEqual(['code', 'description']);
+        expect(['Mun', 'CC', 'ICC', 'HUC']).toContain(city.classification.code);
+      }
+      expect(new Set(cities.map((city) => city.province.code)).size).toBe(DATASET.provinces);
+    });
+
+    it('orders by city name, then by province name', () => {
+      const inOrder = (city: ListedCity): string => `${city.name} / ${city.province.name}`;
+
+      expect(cities.map(inOrder)).toEqual([...cities].sort(byCityThenProvince).map(inOrder));
+    });
+
+    it('breaks a shared name by province name', () => {
+      const provinces = cities
+        .filter((city) => city.name === 'San Isidro')
+        .map((city) => city.province.name);
+
+      // Guards the case above against passing on a dataset with no shared names.
+      expect(provinces.length).toBeGreaterThan(1);
+      expect(provinces).toEqual([...provinces].sort());
+    });
+  });
+
   describe('NCR (OD-7) — the region the legacy dropped entirely', () => {
     it('exposes the four district provinces under PH-00', async () => {
       const response = await request(app.getHttpServer()).get('/api/v1/regions/PH-00').expect(200);
@@ -335,6 +397,24 @@ describe('Geography read API against Postgres (e2e)', () => {
   });
 
   describe('query efficiency', () => {
+    it('reads all 1,642 cities with their relations in a single query — no N+1', async () => {
+      const cityFindMany = jest.spyOn(prisma.city, 'findMany');
+      const provinceFindUnique = jest.spyOn(prisma.province, 'findUnique');
+      const classificationFindUnique = jest.spyOn(prisma.classification, 'findUnique');
+
+      try {
+        await request(app.getHttpServer()).get('/api/v1/cities').expect(200);
+
+        expect(cityFindMany).toHaveBeenCalledTimes(1);
+        expect(provinceFindUnique).not.toHaveBeenCalled();
+        expect(classificationFindUnique).not.toHaveBeenCalled();
+      } finally {
+        cityFindMany.mockRestore();
+        provinceFindUnique.mockRestore();
+        classificationFindUnique.mockRestore();
+      }
+    });
+
     it('reads a province detail and its 19 cities in a single query — no N+1', async () => {
       const findUnique = jest.spyOn(prisma.region, 'findUnique');
       const cityFindMany = jest.spyOn(prisma.city, 'findMany');
