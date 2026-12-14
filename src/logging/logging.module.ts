@@ -5,6 +5,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import type { Params } from 'nestjs-pino';
+import type { TransportSingleOptions } from 'pino';
 
 import type { AppConfig } from '@/config/app.config';
 import { HEALTH_PATH_PREFIX } from '@/config/constants';
@@ -12,6 +13,36 @@ import type { HttpConfig } from '@/config/http.config';
 
 /** Correlation-id header, read from the caller when present and always echoed back. */
 export const REQUEST_ID_HEADER = 'x-request-id';
+
+const PRETTY_TARGET = 'pino-pretty';
+
+function isInstalled(moduleName: string): boolean {
+  try {
+    require.resolve(moduleName);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Human-readable logs in development, plain JSON everywhere else.
+ *
+ * `pino-pretty` is a devDependency, so the runtime image does not contain it, and pino
+ * throws at boot on a transport it cannot resolve. `NODE_ENV` alone is not a safe guard:
+ * a host that overrides the image's `NODE_ENV=production` would take the service down
+ * over log formatting. Hence the second check, which falls back to JSON.
+ */
+export function prettyTransport(
+  nodeEnv: AppConfig['nodeEnv'],
+  target: string = PRETTY_TARGET,
+): TransportSingleOptions | undefined {
+  if (nodeEnv !== 'development' || !isInstalled(target)) {
+    return undefined;
+  }
+
+  return { target, options: { singleLine: true, translateTime: 'SYS:HH:MM:ss.l' } };
+}
 
 /**
  * Every request and every `Logger` call becomes one structured JSON line.
@@ -51,15 +82,7 @@ export function buildLoggerParams(configService: ConfigService): Params {
         censor: '[redacted]',
       },
 
-      // `pino-pretty` is a devDependency, so this must stay conditional: a production
-      // image installs no dev dependencies and would crash at boot on a missing module.
-      transport:
-        nodeEnv === 'development'
-          ? {
-              target: 'pino-pretty',
-              options: { singleLine: true, translateTime: 'SYS:HH:MM:ss.l' },
-            }
-          : undefined,
+      transport: prettyTransport(nodeEnv),
     },
   };
 }

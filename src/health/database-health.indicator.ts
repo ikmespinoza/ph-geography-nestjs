@@ -17,6 +17,9 @@ import { PrismaService } from '@/persistence/prisma.service';
  * `$queryRawUnsafe`, but only after first trying the Mongo-only `$runCommandRaw` and
  * matching the resulting "Use the mongodb provider" error — so an upstream change to
  * that error text, not to our code, is what would break this check.
+ *
+ * Only `status` is passed on. Terminus 12 also reports `responseTime` and the driver's
+ * raw error message, and this endpoint is public — neither belongs in its contract.
  */
 @Injectable()
 export class DatabaseHealthIndicator {
@@ -25,7 +28,9 @@ export class DatabaseHealthIndicator {
     private readonly prisma: PrismaService,
   ) {}
 
-  check(): Promise<HealthIndicatorResult<'database'>> {
-    return this.prismaIndicator.pingCheck('database', this.prisma);
+  async check(): Promise<HealthIndicatorResult<'database'>> {
+    const { database } = await this.prismaIndicator.pingCheck('database', this.prisma);
+
+    return { database: { status: database.status } };
   }
 }

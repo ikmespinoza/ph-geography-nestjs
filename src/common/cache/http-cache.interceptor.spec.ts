@@ -23,6 +23,7 @@ function contextFor(method: string, path: string): ExecutionContext {
   const response = { setHeader: jest.fn() };
 
   return {
+    getType: () => 'http',
     switchToHttp: () => ({
       getRequest: () => ({ method, path }),
       getResponse: () => response,

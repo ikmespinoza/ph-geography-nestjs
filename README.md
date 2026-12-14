@@ -5,15 +5,15 @@
 [![Data](https://img.shields.io/badge/data-CC_BY--SA_4.0-EF9421.svg?logo=creativecommons&logoColor=white)](#license)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
-[![NestJS](https://img.shields.io/badge/NestJS-11-E0234E.svg?logo=nestjs&logoColor=white)](https://nestjs.com)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9_strict-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Node.js](https://img.shields.io/badge/Node.js-20_LTS-5FA04E.svg?logo=nodedotjs&logoColor=white)](.nvmrc)
+[![NestJS](https://img.shields.io/badge/NestJS-12-E0234E.svg?logo=nestjs&logoColor=white)](https://nestjs.com)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0_strict-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Node.js](https://img.shields.io/badge/Node.js-24_LTS-5FA04E.svg?logo=nodedotjs&logoColor=white)](.nvmrc)
 [![pnpm](https://img.shields.io/badge/pnpm-10-F69220.svg?logo=pnpm&logoColor=white)](https://pnpm.io)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Prisma](https://img.shields.io/badge/Prisma-7-2D3748.svg?logo=prisma&logoColor=white)](https://www.prisma.io)
 
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.0-6BA539.svg?logo=openapiinitiative&logoColor=white)](#-api)
-[![Jest](https://img.shields.io/badge/Jest-29-C21325.svg?logo=jest&logoColor=white)](#-automated-tests)
+[![Jest](https://img.shields.io/badge/Jest-30-C21325.svg?logo=jest&logoColor=white)](#-automated-tests)
 [![Docker](https://img.shields.io/badge/Docker-compose_ready-2496ED.svg?logo=docker&logoColor=white)](#option-a--docker-everything-in-one-command)
 [![Zod](https://img.shields.io/badge/Zod-4-3E67B1.svg?logo=zod&logoColor=white)](https://zod.dev)
 [![Pino](https://img.shields.io/badge/logs-pino-687634.svg)](https://getpino.io)
@@ -23,7 +23,7 @@
 > cities/municipalities — with a self-updating scraper that keeps itself current.
 
 Read-only, unauthenticated, and small enough to run anywhere: **one container plus a Postgres**.
-Built with **NestJS 11 + TypeScript (strict)** on **PostgreSQL 16 via Prisma**.
+Built with **NestJS 12 + TypeScript (strict)** on **PostgreSQL 16 via Prisma**.
 
 ```bash
 curl http://localhost:3000/api/v1/regions/PH-07/provinces/PH-CEB/cities/cebu-city
@@ -72,7 +72,7 @@ curl http://localhost:3000/api/v1/regions/PH-07/provinces/PH-CEB/cities/cebu-cit
 
 | | Version | Notes |
 |---|---|---|
-| **Node.js** | 20 LTS | [`.nvmrc`](.nvmrc). Newer majors work; 20 is the declared baseline in `engines`. |
+| **Node.js** | 24 LTS | [`.nvmrc`](.nvmrc). The tests need ≥ 24.9: NestJS 12 is ESM-only, and Jest can't load it on older versions. |
 | **pnpm** | 10 | Pinned via `packageManager`. |
 | **PostgreSQL** | 16 | Easiest via the bundled `docker compose`. |
 | **Docker** | any recent | Optional for local dev, required for the one-command path. |
@@ -163,7 +163,7 @@ non-zero with a readable message rather than failing later. `.env` is gitignored
 | Variable | Default | What it does |
 |----------|---------|--------------|
 | `DATABASE_URL` | — | **Required.** PostgreSQL connection string. |
-| `NODE_ENV` | `development` | `development` · `test` · `production` |
+| `NODE_ENV` | `development` | `development` · `test` · `production`. The Docker image sets `production`; don't override it when deploying. |
 | `PORT` | `3000` | HTTP listen port. |
 | `DB_PORT` | `5432` | Host port compose publishes for Postgres. **Compose only.** |
 | `APP_PORT` | `3000` | Host port compose publishes for the API. **Compose only.** |
@@ -483,7 +483,7 @@ Kubernetes, no IaC:
 1. run an OCI container built from the [`Dockerfile`](./Dockerfile) (`--target runtime`);
 2. provide **PostgreSQL 16**;
 3. run a **one-off release command before the app starts** — this is where the `migrator` image
-   stage runs `pnpm db:migrate && pnpm db:seed`. A platform that can't run a pre-deploy job would
+   stage runs `pnpm db:migrate && pnpm db:seed`, or where CI does it for you (below). A platform that can't run a pre-deploy job would
    force the Prisma CLI and ts-node into the served image;
 4. inject environment variables (`DATABASE_URL` at minimum — the config layer validates the whole
    environment at boot and exits non-zero with a readable message);
@@ -496,8 +496,15 @@ It is **~540 MB** on disk, most of it `@prisma/client` and the Prisma CLI pnpm i
 **Probes.** Restart probe → `/api/v1/health` (liveness). Traffic probe → `/api/v1/health/ready`
 (DB ping + "ingestion has run at least once").
 
-**First run.** After the first deploy the database is migrated and seeded but empty of geography;
-run `node dist/ingest.js` once in the container. After that the cron keeps it current
+**Database updates from CI.** On every push to `main`, once the other jobs pass, the `database` job
+in [`ci.yml`](.github/workflows/ci.yml) runs `pnpm db:migrate`, `pnpm db:seed` and `pnpm ingest`
+against the deployed database. All three are safe to repeat. It needs a `DATABASE_URL` secret, on
+the repository or its `production` environment, that GitHub's runners can reach: use the host's
+public connection string, not an internal hostname. If the host deploys from `main` by itself, have
+it wait for CI so that a new version never starts before its migrations have run.
+
+**First run.** The CI job above also does the first ingestion. Without it, the database is migrated
+and seeded but empty of geography; run `node dist/ingest.js` once in the container. After that the cron keeps it current
 (`INGESTION_SCHEDULE_CRON`, default 03:00 daily), skipping any source page that hasn't changed.
 
 **Rollback** is redeploying the previous image tag. Migrations are additive and ingestion is an
