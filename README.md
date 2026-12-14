@@ -483,7 +483,7 @@ Kubernetes, no IaC:
 1. run an OCI container built from the [`Dockerfile`](./Dockerfile) (`--target runtime`);
 2. provide **PostgreSQL 16**;
 3. run a **one-off release command before the app starts** — this is where the `migrator` image
-   stage runs `pnpm db:migrate && pnpm db:seed`. A platform that can't run a pre-deploy job would
+   stage runs `pnpm db:migrate && pnpm db:seed`, or where CI does it for you (below). A platform that can't run a pre-deploy job would
    force the Prisma CLI and ts-node into the served image;
 4. inject environment variables (`DATABASE_URL` at minimum — the config layer validates the whole
    environment at boot and exits non-zero with a readable message);
@@ -496,8 +496,15 @@ It is **~540 MB** on disk, most of it `@prisma/client` and the Prisma CLI pnpm i
 **Probes.** Restart probe → `/api/v1/health` (liveness). Traffic probe → `/api/v1/health/ready`
 (DB ping + "ingestion has run at least once").
 
-**First run.** After the first deploy the database is migrated and seeded but empty of geography;
-run `node dist/ingest.js` once in the container. After that the cron keeps it current
+**Database updates from CI.** On every push to `main`, once the other jobs pass, the `database` job
+in [`ci.yml`](.github/workflows/ci.yml) runs `pnpm db:migrate`, `pnpm db:seed` and `pnpm ingest`
+against the deployed database. All three are safe to repeat. It needs a `DATABASE_URL` secret, on
+the repository or its `production` environment, that GitHub's runners can reach: use the host's
+public connection string, not an internal hostname. If the host deploys from `main` by itself, have
+it wait for CI so that a new version never starts before its migrations have run.
+
+**First run.** The CI job above also does the first ingestion. Without it, the database is migrated
+and seeded but empty of geography; run `node dist/ingest.js` once in the container. After that the cron keeps it current
 (`INGESTION_SCHEDULE_CRON`, default 03:00 daily), skipping any source page that hasn't changed.
 
 **Rollback** is redeploying the previous image tag. Migrations are additive and ingestion is an
