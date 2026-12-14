@@ -38,7 +38,63 @@ function isCacheable(interceptor: HttpCacheInterceptor, context: ExecutionContex
   ).isRequestCacheable(context);
 }
 
+/** The key for a request Express matched to `routePath` with these decoded params. */
+function keyFor(
+  routePath: string,
+  params: Record<string, string> = {},
+  { method = 'GET', url = routePath } = {},
+): string | undefined {
+  const request = { method, path: url.split('?')[0], url, route: { path: routePath }, params };
+  const context = {
+    switchToHttp: () => ({ getRequest: () => request }),
+  } as unknown as ExecutionContext;
+
+  return (
+    createInterceptor() as unknown as { trackBy(context: ExecutionContext): string | undefined }
+  ).trackBy(context);
+}
+
 describe('HttpCacheInterceptor', () => {
+  describe('trackBy', () => {
+    const PROVINCE_ROUTE = '/api/v1/regions/:region/provinces/:province';
+
+    it.each([
+      '/api/v1/cities?x=1',
+      '/api/v1/cities?x=2&y=3',
+      '/api/v1/cities/',
+      '/api/v1/CITIES',
+      '/API/v1/cities/?x=1',
+    ])('gives %s the same key as the plain URL', (url) => {
+      expect(keyFor('/api/v1/cities', {}, { url })).toBe(keyFor('/api/v1/cities'));
+    });
+
+    it('gives each resource on a route its own key', () => {
+      const key = keyFor(PROVINCE_ROUTE, { region: 'PH-13', province: 'PH-SUR' });
+
+      expect(keyFor(PROVINCE_ROUTE, { region: 'PH-13', province: 'PH-AGN' })).not.toBe(key);
+      expect(keyFor(`${PROVINCE_ROUTE}/cities`, { region: 'PH-13', province: 'PH-SUR' })).not.toBe(
+        key,
+      );
+    });
+
+    it('keeps the case of a param — `ph-13` must never hit the `PH-13` entry', () => {
+      const route = '/api/v1/regions/:code';
+
+      expect(keyFor(route, { code: 'ph-13' })).not.toBe(keyFor(route, { code: 'PH-13' }));
+    });
+
+    it('cannot be made to collide by a separator inside a param', () => {
+      expect(keyFor(PROVINCE_ROUTE, { region: 'a/b', province: 'c' })).not.toBe(
+        keyFor(PROVINCE_ROUTE, { region: 'a', province: 'b/c' }),
+      );
+    });
+
+    it('yields no key for a request that must not be cached', () => {
+      expect(keyFor('/api/v1/health')).toBeUndefined();
+      expect(keyFor('/api/v1/regions', {}, { method: 'POST' })).toBeUndefined();
+    });
+  });
+
   describe('isRequestCacheable', () => {
     it.each([
       '/api/v1/regions',
