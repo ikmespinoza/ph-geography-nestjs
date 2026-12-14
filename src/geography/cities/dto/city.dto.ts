@@ -8,18 +8,19 @@ import { ProvinceSummaryDto } from '@/geography/dto/province-summary.dto';
 import type { City, Classification, Province } from '@/generated/prisma/client';
 
 /**
- * A city or municipality on the wire, for both
+ * A city or municipality on the wire, for `GET /api/v1/cities`,
  * `GET /api/v1/regions/{region}/provinces/{province}/cities` and its `/{city}` detail.
  *
- * One class serves both routes because the two payloads are genuinely the same shape:
- * the legacy list eager-loaded `['classification', 'province']` onto raw `City` models
+ * One class serves all three because the payloads are genuinely the same shape: the
+ * legacy list eager-loaded `['classification', 'province']` onto raw `City` models
  * and `CityResource` exposed exactly those same fields, so unlike regions and provinces
  * there is no list/detail split to model here — PHG-010 froze it that way (OD-3).
  *
  * This is `CitySummaryDto` plus the `province` back-reference, and nothing else;
  * `canonical-shapes.spec.ts` fails if the two ever diverge by more than that key. The
- * province is passed in rather than read off the row: the service anchors its read on
- * the region, so every city in a list shares one instance instead of a per-row join.
+ * province is passed in rather than read off the row: the province-scoped reads anchor
+ * on the region, so every city in their list shares one instance instead of a per-row
+ * join.
  */
 @Exclude()
 export class CityDto {
@@ -72,7 +73,7 @@ export class CityDto {
    * The field the legacy `CityResource` got wrong (OD-5): it mapped
    * `'province' => $this->provinces`, a plural relation `City` never declared, so the
    * key came back empty. Here it is the singular province, populated from the same
-   * region-anchored read that found the city.
+   * read that found the city.
    */
   @ApiProperty({
     type: () => ProvinceSummaryDto,

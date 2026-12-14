@@ -23,10 +23,11 @@ const PROVINCE_PARAM = {
 };
 
 /**
- * `/api/v1/regions/{region}/provinces/{province}/cities` — cities are only reachable
- * under their province, mirroring the legacy nested routes. `region` and `province`
- * are ISO codes (OD-1) and `city` is a slug of the city's name; all three are matched
- * exactly, and an unknown one becomes a 404 problem document.
+ * `/api/v1/regions/{region}/provinces/{province}/cities` — cities addressed under
+ * their province, mirroring the legacy nested routes; `AllCitiesController` serves the
+ * flat list. `region` and `province` are ISO codes (OD-1) and `city` is a slug of the
+ * city's name; all three are matched exactly, and an unknown one becomes a 404 problem
+ * document.
  */
 @ApiTags('Cities')
 @Controller('regions/:region/provinces/:province/cities')

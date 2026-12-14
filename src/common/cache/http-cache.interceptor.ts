@@ -11,6 +11,9 @@ import { HEALTH_PATH_PREFIX } from '@/config/constants';
 
 const MILLISECONDS_PER_SECOND = 1000;
 
+/** Express types `route` as `any`; this is the one field read from it. */
+type RoutedRequest = Omit<Request, 'route'> & { route: { path: string } };
+
 /**
  * Response caching for the read API (PHG-015).
  *
@@ -23,10 +26,9 @@ const MILLISECONDS_PER_SECOND = 1000;
  * names (`altName`, `fullName`), `instanceToPlain` would no-op on the resulting plain
  * object, and the wire would silently revert to camelCase.
  *
- * The stock `trackBy` keys on the full request URL, which is a complete key here: no
- * endpoint takes a query parameter, and `forbidNonWhitelisted` already rejects an
- * unknown one. The whole dataset is ~1,850 distinct URLs of a few KB, so no eviction
- * policy is needed either.
+ * Entries are keyed by resource, not by URL (see `trackBy`), which is what bounds the
+ * cache: the store never frees an expired entry on its own. The whole dataset is ~1,850
+ * resources, each a few KB except the ~400 KB `/cities`, so no eviction policy is needed.
  */
 @Injectable()
 export class HttpCacheInterceptor extends CacheInterceptor {
@@ -60,6 +62,24 @@ export class HttpCacheInterceptor extends CacheInterceptor {
     const { path } = context.switchToHttp().getRequest<Request>();
 
     return super.isRequestCacheable(context) && !path.startsWith(HEALTH_PATH_PREFIX);
+  }
+
+  /**
+   * The matched route plus its decoded params, so every spelling of a URL shares one
+   * entry. The stock key is the raw URL, and Express serves the same resource for any
+   * query string, trailing slash or letter case in the fixed segments; each would store
+   * another copy, letting a client fill memory. Params keep their case, because codes
+   * and slugs match exactly. An endpoint that gains a query DTO must add it to this key.
+   */
+  protected override trackBy(context: ExecutionContext): string | undefined {
+    if (!this.isRequestCacheable(context)) {
+      return undefined;
+    }
+
+    const { route, params } = context.switchToHttp().getRequest<RoutedRequest>();
+    const values = Object.values(params).map((value) => encodeURIComponent(String(value)));
+
+    return [route.path, ...values].join('/');
   }
 
   /**

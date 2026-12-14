@@ -33,6 +33,7 @@ const FROZEN_SHAPES: Record<string, string[]> = {
 };
 
 const EXPECTED_PATHS = [
+  '/api/v1/cities',
   '/api/v1/regions',
   '/api/v1/regions/{code}',
   '/api/v1/regions/{region}/provinces',
@@ -108,6 +109,7 @@ describe('OpenAPI (e2e)', () => {
       expect(tagsFor('/api/v1/regions')).toEqual(['Regions']);
       expect(tagsFor('/api/v1/regions/{region}/provinces')).toEqual(['Provinces']);
       expect(tagsFor('/api/v1/regions/{region}/provinces/{province}/cities')).toEqual(['Cities']);
+      expect(tagsFor('/api/v1/cities')).toEqual(['Cities']);
       expect(tagsFor('/api/v1/health')).toEqual(['Health']);
     });
   });
@@ -160,11 +162,15 @@ describe('OpenAPI (e2e)', () => {
       expect(JSON.stringify(responses['404'])).toContain('ProblemDetailsDto');
     });
 
-    it('does not document a 404 on the regions list, which answers [] instead', () => {
-      const responses = document.paths['/api/v1/regions']?.get?.responses ?? {};
+    it.each(['/api/v1/regions', '/api/v1/cities'])(
+      'does not document a 404 on %s, which answers [] instead',
+      (path) => {
+        const responses = document.paths[path]?.get?.responses ?? {};
 
-      expect(responses['404']).toBeUndefined();
-    });
+        expect(responses['200']).toBeDefined();
+        expect(responses['404']).toBeUndefined();
+      },
+    );
 
     it('documents the rate limit (OD-12) and the server error', () => {
       const responses = document.paths['/api/v1/regions']?.get?.responses ?? {};

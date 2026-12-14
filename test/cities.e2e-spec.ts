@@ -199,6 +199,13 @@ function findUniqueRegion(args: RegionFindUniqueArgs): Promise<unknown> {
   });
 }
 
+/** What `prisma.city.findMany` answers: every city, in name order, with its province. */
+const ALL_CITIES = [
+  ...SURIGAO_DEL_SUR_CITIES.slice(0, 2).map((city) => ({ ...city, province: SURIGAO_DEL_SUR })),
+  ...CAGAYAN_CITIES.map((city) => ({ ...city, province: CAGAYAN })),
+  ...SURIGAO_DEL_SUR_CITIES.slice(2).map((city) => ({ ...city, province: SURIGAO_DEL_SUR })),
+];
+
 const BISLIG_PAYLOAD = {
   name: 'Bislig',
   slug: 'bislig',
@@ -216,6 +223,7 @@ const BISLIG_PAYLOAD = {
 
 describe('Cities (e2e)', () => {
   let app: INestApplication;
+  const findManyCities = jest.fn().mockResolvedValue(ALL_CITIES);
 
   beforeAll(async () => {
     const moduleRef: TestingModule = await Test.createTestingModule({
@@ -229,6 +237,7 @@ describe('Cities (e2e)', () => {
           findMany: jest.fn().mockResolvedValue(REGIONS),
           findUnique: jest.fn(findUniqueRegion),
         },
+        city: { findMany: findManyCities },
       })
       .compile();
 
@@ -241,6 +250,32 @@ describe('Cities (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  describe('GET /api/v1/cities', () => {
+    it('returns cities from every province as a bare array of the documented shape', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/cities')
+        .expect(200)
+        .expect('Content-Type', /application\/json/);
+
+      const body = response.body as { name: string; province: { code: string } }[];
+
+      expect(Array.isArray(body)).toBe(true);
+      expect(body.map((city) => [city.name, city.province.code])).toEqual([
+        ['Barobo', 'PH-SUR'],
+        ['Bislig', 'PH-SUR'],
+        ['Peñablanca', 'PH-CAG'],
+        ['Tandag', 'PH-SUR'],
+      ]);
+      expect(body[1]).toEqual(BISLIG_PAYLOAD);
+    });
+
+    it('answers an empty database with 200 and [], not a 404', async () => {
+      findManyCities.mockResolvedValueOnce([]);
+
+      await request(app.getHttpServer()).get('/api/v1/cities').expect(200).expect([]);
+    });
   });
 
   describe('GET /api/v1/regions/:region/provinces/:province/cities', () => {

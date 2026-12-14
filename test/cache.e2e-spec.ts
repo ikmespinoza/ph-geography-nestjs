@@ -142,7 +142,39 @@ describe('Caching (e2e)', () => {
       expect(second.body).toEqual([expect.objectContaining({ name: 'Caraga' })]);
     });
 
-    it('keys on the URL, so a different route is its own entry', async () => {
+    it.each([
+      '/api/v1/regions?x=1',
+      '/api/v1/regions?x=2',
+      '/api/v1/regions/',
+      '/api/v1/REGIONS',
+      '/API/v1/regions',
+    ])('serves %s from the entry the plain URL stored', async (url) => {
+      const first = await request(app.getHttpServer()).get('/api/v1/regions').expect(200);
+      rows = [RENAMED];
+
+      const variant = await request(app.getHttpServer()).get(url).expect(200);
+
+      expect(variant.headers['x-cache']).toBe('HIT');
+      expect(variant.body).toEqual(first.body);
+    });
+
+    it('never answers a wrong-case code from the cached entry of the real one', async () => {
+      await request(app.getHttpServer()).get('/api/v1/regions/PH-13').expect(200);
+
+      await request(app.getHttpServer()).get('/api/v1/regions/ph-13').expect(404);
+    });
+
+    it('gives two codes on the same route their own entries', async () => {
+      rows = [CARAGA, { ...CARAGA, id: 1, code: 'PH-01', name: 'Ilocos' }];
+      await request(app.getHttpServer()).get('/api/v1/regions/PH-13').expect(200);
+
+      const other = await request(app.getHttpServer()).get('/api/v1/regions/PH-01').expect(200);
+
+      expect(other.headers['x-cache']).toBe('MISS');
+      expect(other.body).toMatchObject({ code: 'PH-01', name: 'Ilocos' });
+    });
+
+    it('keys on the route, so a different route is its own entry', async () => {
       await request(app.getHttpServer()).get('/api/v1/regions').expect(200);
 
       const detail = await request(app.getHttpServer()).get('/api/v1/regions/PH-13').expect(200);

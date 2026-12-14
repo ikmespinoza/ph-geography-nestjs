@@ -1,5 +1,61 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`Serialization contract (e2e) frozen payloads allCities matches its frozen shape 1`] = `
+[
+  {
+    "alt_name": null,
+    "classification": {
+      "code": "Mun",
+      "description": "Municipality",
+    },
+    "full_name": "Buenavista",
+    "is_capital": false,
+    "name": "Buenavista",
+    "province": {
+      "alt_name": null,
+      "code": "PH-AGN",
+      "name": "Agusan del Norte",
+      "name_tl": "Hilagang Agusan",
+    },
+    "slug": "buenavista",
+  },
+  {
+    "alt_name": null,
+    "classification": {
+      "code": "HUC",
+      "description": "Highly Urbanized City",
+    },
+    "full_name": "Butuan City",
+    "is_capital": false,
+    "name": "Butuan",
+    "province": {
+      "alt_name": null,
+      "code": "PH-AGN",
+      "name": "Agusan del Norte",
+      "name_tl": "Hilagang Agusan",
+    },
+    "slug": "butuan",
+  },
+  {
+    "alt_name": null,
+    "classification": {
+      "code": "CC",
+      "description": "Component City",
+    },
+    "full_name": "Cabadbaran City",
+    "is_capital": true,
+    "name": "Cabadbaran",
+    "province": {
+      "alt_name": null,
+      "code": "PH-AGN",
+      "name": "Agusan del Norte",
+      "name_tl": "Hilagang Agusan",
+    },
+    "slug": "cabadbaran",
+  },
+]
+`;
+
 exports[`Serialization contract (e2e) frozen payloads cityDetail matches its frozen shape 1`] = `
 {
   "alt_name": null,

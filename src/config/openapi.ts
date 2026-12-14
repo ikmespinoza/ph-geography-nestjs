@@ -28,7 +28,7 @@ export const openApiConfig: Omit<OpenAPIObject, 'paths'> = new DocumentBuilder()
   .setLicense('MIT', 'https://opensource.org/licenses/MIT')
   .addTag('Regions', 'The 17 administrative regions.')
   .addTag('Provinces', 'Provinces, always addressed under their region.')
-  .addTag('Cities', 'Cities and municipalities, always addressed under their province.')
+  .addTag('Cities', 'Cities and municipalities: the full list, or addressed under their province.')
   .addTag('Health', 'Liveness and readiness probes.')
   // No `addServer('/api/v1')`: the generated paths already carry the global prefix and
   // the version, so a server prefix would make "Try it out" request /api/v1/api/v1/…

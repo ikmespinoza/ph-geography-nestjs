@@ -112,14 +112,75 @@ function regionWith(province: Province, cities: CityWithClassification[]): unkno
   return { ...CARAGA, provinces: [{ ...province, cities }] };
 }
 
-function createService(): { service: CitiesService; findUnique: jest.Mock } {
+function createService(): {
+  service: CitiesService;
+  findUnique: jest.Mock;
+  findMany: jest.Mock;
+} {
   const findUnique = jest.fn();
-  const prisma = { region: { findUnique } } as unknown as PrismaService;
+  const findMany = jest.fn();
+  const prisma = { region: { findUnique }, city: { findMany } } as unknown as PrismaService;
 
-  return { service: new CitiesService(prisma), findUnique };
+  return { service: new CitiesService(prisma), findUnique, findMany };
 }
 
 describe('CitiesService', () => {
+  describe('findAll', () => {
+    /** The same name in two provinces, already in the order the query asks for. */
+    const ROWS = [
+      { ...BISLIG, province: SURIGAO_DEL_SUR },
+      { ...PENABLANCA, name: 'San Pablo', fullName: 'San Pablo', province: CAGAYAN },
+      { ...BAROBO, name: 'San Pablo', fullName: 'San Pablo', province: SURIGAO_DEL_SUR },
+    ];
+
+    it('reads everything in one query, ordered by city name and then province name', async () => {
+      const { service, findMany, findUnique } = createService();
+      findMany.mockResolvedValue([]);
+
+      await service.findAll();
+
+      expect(findMany).toHaveBeenCalledTimes(1);
+      expect(findMany).toHaveBeenCalledWith({
+        orderBy: [{ name: 'asc' }, { province: { name: 'asc' } }],
+        include: { classification: true, province: true },
+      });
+      expect(findUnique).not.toHaveBeenCalled();
+    });
+
+    it('maps every row to a CityDto with its own province, preserving the database order', async () => {
+      const { service, findMany } = createService();
+      findMany.mockResolvedValue(ROWS);
+
+      const cities = await service.findAll();
+
+      expect(cities.every((city) => city instanceof CityDto)).toBe(true);
+      expect(cities.map((city) => [city.name, city.province.code])).toEqual([
+        ['Bislig', 'PH-SUR'],
+        ['San Pablo', 'PH-CAG'],
+        ['San Pablo', 'PH-SUR'],
+      ]);
+    });
+
+    it('serializes to the same payload the province-scoped list gives that city', async () => {
+      const { service, findMany, findUnique } = createService();
+      findMany.mockResolvedValue(ROWS);
+      findUnique.mockResolvedValue(regionWith(SURIGAO_DEL_SUR, [BISLIG]));
+
+      const [fromAll] = await service.findAll();
+      const [fromProvince] = await service.findAllByProvince('PH-13', 'PH-SUR');
+
+      expect(fromProvince).toBeDefined();
+      expect(instanceToPlain(fromAll)).toEqual(instanceToPlain(fromProvince));
+    });
+
+    it('returns an empty list, not a 404, when there are no cities', async () => {
+      const { service, findMany } = createService();
+      findMany.mockResolvedValue([]);
+
+      await expect(service.findAll()).resolves.toEqual([]);
+    });
+  });
+
   describe('findAllByProvince', () => {
     it('anchors on the region, scopes the province and eager-loads cities by name', async () => {
       const { service, findUnique } = createService();
