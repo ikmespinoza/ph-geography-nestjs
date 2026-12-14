@@ -96,6 +96,6 @@ rewrite's **planning workspace**, which is kept alongside this repository rather
 - **the open-decisions register** — the 15 decisions behind the divergences above, each with its evidence;
 - **the architecture decision** — why this is one NestJS service rather than a distributed topology.
 
-What is enforced *here* is the part that can be: the exact payload of all six endpoints is frozen in
+What is enforced *here* is the part that can be: the exact payload of all seven endpoints is frozen in
 [`test/__snapshots__/serialization.e2e-spec.ts.snap`](test/__snapshots__/serialization.e2e-spec.ts.snap),
 and `pnpm test:e2e` fails if a response drifts from it.

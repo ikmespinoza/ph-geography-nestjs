@@ -6,24 +6,38 @@ import { CityDto } from '@/geography/cities/dto/city.dto';
 import type { City, Classification, Province } from '@/generated/prisma/client';
 import { PrismaService } from '@/persistence/prisma.service';
 
-/** A province row with the cities and classifications both reads need eager-loaded. */
+/** A province row with the cities and classifications the scoped reads need eager-loaded. */
 type ProvinceWithCities = Province & {
   cities: (City & { classification: Classification })[];
 };
 
 /**
- * Read-side access to cities and municipalities, always addressed under
+ * Read-side access to cities and municipalities: the whole list, or addressed under
  * region → province.
  *
- * Both reads share one region-anchored query, for the reasons the provinces module
- * anchors on the region: it makes the legacy's double scoping structural (a province
- * filed under another region cannot answer), it names the right resource in a 404, and
- * it stays a single eager-loaded call. `classification` and `province` come back with
- * the cities, so neither route can N+1.
+ * The two scoped reads share one region-anchored query, for the reasons the provinces
+ * module anchors on the region: it makes the legacy's double scoping structural (a
+ * province filed under another region cannot answer), it names the right resource in a
+ * 404, and it stays a single eager-loaded call. Every read brings `classification` and
+ * `province` back with the cities, so no route can N+1.
  */
 @Injectable()
 export class CitiesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Every city in the country, ordered by `name`. Names repeat across provinces (only
+   * `(province, name)` is unique), so the province name breaks ties and keeps the
+   * order stable between calls.
+   */
+  async findAll(): Promise<CityDto[]> {
+    const cities = await this.prisma.city.findMany({
+      orderBy: [{ name: 'asc' }, { province: { name: 'asc' } }],
+      include: { classification: true, province: true },
+    });
+
+    return cities.map((city) => new CityDto(city, city.province));
+  }
 
   /**
    * Every city in a province, ordered by `name` (legacy `orderBy('cities.name')`),
@@ -58,7 +72,7 @@ export class CitiesService {
   }
 
   /**
-   * The province both routes hang off, with its cities ordered by name. Throws the
+   * The province both scoped reads hang off, with its cities ordered by name. Throws the
    * 404 that names whichever link of region → province actually missed.
    */
   private async findProvinceWithCities(
