@@ -21,14 +21,18 @@ describe('DatabaseHealthIndicator', () => {
     expect(pingCheck).toHaveBeenCalledWith('database', prisma);
   });
 
-  it('passes the indicator result straight through', async () => {
+  it('exposes only the status when the database is up', async () => {
+    pingCheck.mockResolvedValue({ database: { status: 'up', responseTime: 3 } });
+
     await expect(build().check()).resolves.toEqual({ database: { status: 'up' } });
   });
 
-  it('reports down without throwing when the ping fails', async () => {
+  it('reports down without throwing, or leaking the driver error, when the ping fails', async () => {
     // Terminus catches the failure itself and returns a `down` result; the point here
     // is that this wrapper adds no try/catch of its own that could mask it.
-    pingCheck.mockResolvedValue({ database: { status: 'down' } });
+    pingCheck.mockResolvedValue({
+      database: { status: 'down', responseTime: 3, message: 'connect ECONNREFUSED 10.0.0.5:5432' },
+    });
 
     await expect(build().check()).resolves.toEqual({ database: { status: 'down' } });
   });

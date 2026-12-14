@@ -1,10 +1,13 @@
 # PH Geography API — CI (PHG-021).
 #
-# Three jobs, deliberately separate: `quality` needs no database and is the fast
+# Three checks, deliberately separate: `quality` needs no database and is the fast
 # feedback loop; `e2e` pays for a Postgres service container; `image` proves the
 # artefact PHG-020 defines still builds. They run in parallel — none depends on
 # another, because a type error and a broken Dockerfile are independent facts and
 # waiting to learn the second one helps nobody.
+#
+# On a push to `main`, and only once all three pass, `database` migrates, seeds and
+# ingests into the deployed database.
 name: CI
 
 on:
@@ -13,10 +16,11 @@ on:
     tags: ['v*']
   pull_request:
 
-# A newer push to the same ref makes the in-flight run irrelevant.
+# A newer push to the same ref makes the in-flight run irrelevant — except on `main`,
+# where cancelling could kill the `database` job halfway through a migration.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -43,13 +47,13 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
 
-      # Jest directly, not through the script, so the CI-only flag is visible here.
-      # --ci is what stops a NEW snapshot from writing itself on first run and
-      # passing silently; GitHub Actions is auto-detected by jest's `ci-info`
-      # dependency, but the contract should not rest on a transitive package's
-      # detection table. Coverage floors live in jest.config.ts and fail the process
-      # themselves — CI does not restate them.
-      - run: pnpm exec jest --ci --coverage
+      # Through the script, not `pnpm exec jest`: it carries the Node flag Jest needs to
+      # load NestJS 12, which is ESM-only. --ci is what stops a NEW snapshot from
+      # writing itself on first run and passing silently; GitHub Actions is
+      # auto-detected by jest's `ci-info` dependency, but the contract should not rest
+      # on a transitive package's detection table. Coverage floors live in
+      # jest.config.ts and fail the process themselves — CI does not restate them.
+      - run: pnpm test:cov --ci
 
   e2e:
     name: E2E against Postgres
@@ -91,10 +95,10 @@ jobs:
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
 
-      # --runInBand because three specs share that one database and truncation is not
-      # parallel-safe; the geography-db spec replays the committed HTML fixtures
-      # through the real ingestion pipeline, so the run stays offline.
-      - run: pnpm exec jest --config ./test/jest-e2e.json --runInBand --ci
+      # The script passes --runInBand because three specs share that one database and
+      # truncation is not parallel-safe; the geography-db spec replays the committed
+      # HTML fixtures through the real ingestion pipeline, so the run stays offline.
+      - run: pnpm test:e2e --ci
 
   image:
     name: Docker image
@@ -136,3 +140,44 @@ jobs:
             || 'ph-geography-api:ci' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Brings the deployed database up to date. Every step is idempotent — applied
+  # migrations are skipped, the seed upserts, and ingestion skips source pages that
+  # have not changed — so running it on each push to `main` is safe.
+  #
+  # Needs a `DATABASE_URL` secret, on the repository or on the `production`
+  # environment, that is reachable from GitHub's runners (a public URL, not a host's
+  # internal one).
+  database:
+    name: Migrate · seed · ingest
+    needs: [quality, e2e, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The secret is scoped to the steps that use it, so no dependency's install
+      # script ever runs with production credentials in its environment.
+      - run: pnpm db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Cities reference the classifications, so this must precede the ingestion.
+      - run: pnpm db:seed
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      # Exits non-zero if the scrape fails, which fails the job.
+      - run: pnpm ingest
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

@@ -25,7 +25,7 @@
 #   docker build --target runtime -t ph-geography-api .
 
 # ── base ────────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS base
+FROM node:24-alpine AS base
 ENV PNPM_HOME="/pnpm" \
     PATH="/pnpm:$PATH" \
     # Corepack fetches the pinned pnpm (packageManager in package.json) on first use
@@ -91,7 +91,7 @@ EXPOSE 3000
 # first scrape. Liveness answers "restart me"; readiness answers "route traffic to
 # me", and belongs to the load balancer.
 #
-# Node 20's global fetch means no curl/wget in the image, and reading PORT keeps the
+# Node's global fetch means no curl/wget in the image, and reading PORT keeps the
 # probe pointed wherever the app is actually listening.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
